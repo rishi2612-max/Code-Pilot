@@ -14,7 +14,8 @@ export interface Project {
   tags: string[];
   difficulty: "Beginner" | "Intermediate" | "Advanced";
   icon: string; // Lucide icon name
-  gradient: string; // tailwind gradient classes
+  gradient: string;
+  isCustom?: boolean;
   roadmap: RoadmapStep[];
 }
 

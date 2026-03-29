@@ -1,5 +1,3 @@
-"use client";
-
 import { motion } from "framer-motion";
 import {
   Workflow,
@@ -12,14 +10,41 @@ import {
   Rocket,
   Brain,
   Code2,
+  Zap,
+  FlaskConical,
+  MessageSquare,
+  Database,
+  Globe,
+  Layers,
+  Cpu,
+  Cloud,
+  Search,
+  Terminal,
+  Settings,
+  Shield,
+  Loader2,
 } from "lucide-react";
 import { BUILT_IN_PROJECTS, Project } from "@/data/projects";
+import CustomProjectModal from "./CustomProjectModal";
+import { useState, useEffect } from "react";
 
 const ICON_MAP: Record<string, React.ElementType> = {
   Workflow,
   BarChart3,
   Activity,
   Film,
+  Database,
+  Globe,
+  Layers,
+  Cpu,
+  Cloud,
+  Search,
+  Terminal,
+  Settings,
+  Shield,
+  Zap,
+  FlaskConical,
+  MessageSquare,
 };
 
 interface LandingScreenProps {
@@ -27,6 +52,29 @@ interface LandingScreenProps {
 }
 
 export default function LandingScreen({ onSelectProject }: LandingScreenProps) {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [customProjects, setCustomProjects] = useState<Project[]>([]);
+
+  // Load custom projects from localStorage
+  useEffect(() => {
+    const saved = localStorage.getItem("codepilot_custom_projects");
+    if (saved) {
+      try {
+        setCustomProjects(JSON.parse(saved));
+      } catch (e) {
+        console.error("Failed to parse custom projects", e);
+      }
+    }
+  }, []);
+
+  const handleProjectGenerated = (newProject: Project) => {
+    const updated = [newProject, ...customProjects];
+    setCustomProjects(updated);
+    localStorage.setItem("codepilot_custom_projects", JSON.stringify(updated));
+    onSelectProject(newProject);
+  };
+
+  const allProjects = [...customProjects, ...BUILT_IN_PROJECTS];
   return (
     <div className="h-screen overflow-y-auto bg-grid">
       {/* ====== ANIMATED BG ORBS ====== */}
@@ -111,18 +159,20 @@ export default function LandingScreen({ onSelectProject }: LandingScreenProps) {
         </motion.div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
-          {BUILT_IN_PROJECTS.map((project, index) => {
+          {allProjects.map((project, index) => {
             const IconComp = ICON_MAP[project.icon] || Workflow;
             return (
               <motion.button
                 key={project.id}
                 initial={{ opacity: 0, y: 30 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.4 + index * 0.1 }}
+                transition={{ duration: 0.5, delay: 0.1 + index * 0.05 }}
                 whileHover={{ y: -4, scale: 1.01 }}
                 whileTap={{ scale: 0.99 }}
                 onClick={() => onSelectProject(project)}
-                className="glass-card p-6 text-left group cursor-pointer transition-all duration-300 hover:border-[var(--accent-blue)]/40"
+                className={`glass-card p-6 text-left group cursor-pointer transition-all duration-300 hover:border-[var(--accent-blue)]/40 ${
+                  project.isCustom ? "border-[var(--accent-purple)]/20 shadow-[var(--accent-purple)]/5 shadow-xl" : ""
+                }`}
               >
                 <div className="flex items-start justify-between mb-4">
                   <div
@@ -131,6 +181,11 @@ export default function LandingScreen({ onSelectProject }: LandingScreenProps) {
                     <IconComp className="w-6 h-6 text-white" />
                   </div>
                   <div className="flex items-center gap-2">
+                    {project.isCustom && (
+                      <span className="text-[10px] bg-[var(--accent-purple)]/10 text-[var(--accent-purple)] px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
+                        AI Generated
+                      </span>
+                    )}
                     <span
                       className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
                         project.difficulty === "Beginner"
@@ -187,9 +242,10 @@ export default function LandingScreen({ onSelectProject }: LandingScreenProps) {
 
         {/* ====== ADD CUSTOM PROJECT CARD ====== */}
         <motion.button
+          onClick={() => setIsModalOpen(true)}
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.8 }}
+          transition={{ duration: 0.5, delay: 0.3 }}
           whileHover={{ y: -2 }}
           className="w-full glass-card p-6 flex items-center justify-center gap-3 cursor-pointer group transition-all duration-300 hover:border-[var(--accent-purple)]/40 border-dashed"
         >
@@ -206,6 +262,12 @@ export default function LandingScreen({ onSelectProject }: LandingScreenProps) {
           </div>
         </motion.button>
       </div>
+
+      <CustomProjectModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onProjectGenerated={handleProjectGenerated}
+      />
     </div>
   );
 }
