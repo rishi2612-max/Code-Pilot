@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/utils/supabase/server";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 
@@ -48,8 +49,26 @@ Generate a project roadmap for this idea: "${idea}"
 Include Cloud Deployment steps: ${includeCloud ? "YES" : "NO"}
     `;
 
-    // BYOK: prefer user-provided key over env key
-    const userApiKey = req.headers.get("x-user-api-key") || "";
+    // BYOK Logic:
+    // 1. Check x-user-api-key header (from localStorage/current session)
+    let userApiKey = req.headers.get("x-user-api-key") || "";
+
+    // 2. If not in header, check Supabase profile
+    if (!userApiKey) {
+      const supabase = await createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("gemini_api_key")
+          .eq("id", user.id)
+          .single();
+        if (profile?.gemini_api_key) {
+          userApiKey = profile.gemini_api_key;
+        }
+      }
+    }
+
     const activeApiKey = userApiKey || GEMINI_API_KEY;
 
     if (!activeApiKey) {

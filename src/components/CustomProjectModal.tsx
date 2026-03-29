@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Project } from "@/data/projects";
 import { getUserApiKey } from "@/lib/cache";
+import { createClient } from "@/utils/supabase/client";
 
 interface CustomProjectModalProps {
   isOpen: boolean;
@@ -73,6 +74,17 @@ export default function CustomProjectModal({
       }
 
       const project: Project = await response.json();
+      
+      // Save to Supabase if logged in
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await supabase.from("custom_roadmaps").insert({
+          user_id: user.id,
+          project_data: project,
+        });
+      }
+
       onProjectGenerated(project);
       onClose();
     } catch (err: any) {

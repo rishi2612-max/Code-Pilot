@@ -1,13 +1,17 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
   GraduationCap,
   BookOpen,
   CheckCircle2,
   Settings,
+  Cloud,
+  CloudOff,
+  RefreshCw,
+  Database,
 } from "lucide-react";
 import { Project } from "@/data/projects";
 import { TutorMode } from "@/app/page";
@@ -22,6 +26,8 @@ import {
   getUserApiKey,
   markRateLimited,
 } from "@/lib/cache";
+import { saveProjectProgress, loadProjectProgress } from "@/lib/database";
+import { createClient } from "@/utils/supabase/client";
 
 interface WorkspaceScreenProps {
   project: Project;
@@ -30,88 +36,174 @@ interface WorkspaceScreenProps {
   onBack: () => void;
 }
 
-// LocalStorage key prefix
-const LS_KEY = (projectId: string) => `codepilot_${projectId}`;
-
-function loadState(projectId: string) {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(LS_KEY(projectId));
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    return {
-      currentStep: data.currentStep ?? 0,
-      completedSteps: new Set<string>(data.completedSteps ?? []),
-      messages: (data.messages ?? []).map((m: ChatMessage) => ({
-        ...m,
-        timestamp: new Date(m.timestamp),
-      })),
-      code: data.code ?? "",
-      language: data.language ?? "python",
-    };
-  } catch {
-    return null;
-  }
-}
-
-function saveState(
-  projectId: string,
-  state: {
-    currentStep: number;
-    completedSteps: Set<string>;
-    messages: ChatMessage[];
-    code: string;
-    language: string;
-  }
-) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(
-    LS_KEY(projectId),
-    JSON.stringify({
-      currentStep: state.currentStep,
-      completedSteps: Array.from(state.completedSteps),
-      messages: state.messages,
-      code: state.code,
-      language: state.language,
-    })
-  );
-}
-
 export default function WorkspaceScreen({
   project,
   tutorMode,
   onModeChange,
   onBack,
 }: WorkspaceScreenProps) {
-  // Load persisted state
-  const saved = loadState(project.id);
-
-  const [currentStep, setCurrentStep] = useState(saved?.currentStep ?? 0);
-  const [completedSteps, setCompletedSteps] = useState<Set<string>>(
-    saved?.completedSteps ?? new Set()
-  );
-  const [messages, setMessages] = useState<ChatMessage[]>(
-    saved?.messages ?? []
-  );
-  const [code, setCode] = useState(saved?.code ?? "# Start coding here...\n");
-  const [language, setLanguage] = useState(saved?.language ?? "python");
+  const [currentStep, setCurrentStep] = useState(0);
+  const [completedSteps, setCompletedSteps] = useState<Set<string>>(new Set());
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [code, setCode] = useState("# Start coding here...\n");
+  const [language, setLanguage] = useState("python");
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [showRoadmap, setShowRoadmap] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<"synced" | "saving" | "error" | "local">("synced");
+  const [authState, setAuthState] = useState<{ user: any; checked: boolean }>({ user: null, checked: false });
+  const [hasRemoteChange, setHasRemoteChange] = useState(false);
+  const [lastServerUpdate, setLastServerUpdate] = useState<string | null>(null);
 
   // Modal states
   const [showRateLimitModal, setShowRateLimitModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
-  // Auto-save on state change
+  // Load state on mount
   useEffect(() => {
-    saveState(project.id, {
+    const loadInitialState = async () => {
+      setIsInitialLoading(true);
+      
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      setAuthState({ user, checked: true });
+
+      if (user) {
+        const cloudState = await loadProjectProgress(project.id);
+        if (cloudState) {
+          setCurrentStep(cloudState.currentStep);
+          setCompletedSteps(cloudState.completedSteps);
+          setMessages(cloudState.messages);
+          setCode(cloudState.code);
+          setLanguage(cloudState.language || "python");
+          setLastServerUpdate(cloudState.updated_at || null);
+          setIsInitialLoading(false);
+          return;
+        }
+      }
+
+      // 2. Fallback to Local Storage
+      const saved = localStorage.getItem(`codepilot_progress_${project.id}`);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          setCurrentStep(parsed.currentStep);
+          setCompletedSteps(new Set(parsed.completedSteps));
+          setMessages(parsed.messages);
+          setCode(parsed.code);
+          setLanguage(parsed.language || "python");
+        } catch (e) {
+          console.error("Failed to parse saved state", e);
+        }
+      }
+      setIsInitialLoading(false);
+    };
+
+    loadInitialState();
+  }, [project.id]);
+
+  // Realtime Subscription
+  useEffect(() => {
+    if (!authState.user || !project.id) return;
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`sync-project-${project.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "user_projects",
+          filter: `project_id=eq.${project.id}`,
+        },
+        (payload) => {
+          const remoteUpdateAt = payload.new.updated_at;
+          // If remote update is newer than our last known update, flag it
+          if (remoteUpdateAt && remoteUpdateAt !== lastServerUpdate) {
+            setHasRemoteChange(true);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [authState.user, project.id, lastServerUpdate]);
+
+  // Handle Cloud Refresh
+  const handleCloudRefresh = async () => {
+    const cloudState = await loadProjectProgress(project.id);
+    if (cloudState) {
+      setCurrentStep(cloudState.currentStep);
+      setCompletedSteps(cloudState.completedSteps);
+      setMessages(cloudState.messages);
+      setCode(cloudState.code);
+      setLanguage(cloudState.language || "python");
+      setLastServerUpdate(cloudState.updated_at || null);
+      setHasRemoteChange(false);
+      setSaveStatus("synced");
+    }
+  };
+
+  // 2. Auto-save whenever state changes
+  useEffect(() => {
+    if (isInitialLoading || !authState.checked || hasRemoteChange) return;
+
+    const stateToSave = {
       currentStep,
-      completedSteps,
+      completedSteps: Array.from(completedSteps),
       messages,
       code,
       language,
-    });
-  }, [project.id, currentStep, completedSteps, messages, code, language]);
+    };
+
+    // Always save to localStorage as backup
+    localStorage.setItem(
+      `codepilot_progress_${project.id}`,
+      JSON.stringify(stateToSave)
+    );
+
+    if (!authState.user) {
+      setSaveStatus("local");
+      return;
+    }
+
+    // Save to Supabase (debounced)
+    setSaveStatus("saving");
+    const saveToCloud = async () => {
+      try {
+        const result: any = await saveProjectProgress(project.id, {
+          currentStep,
+          completedSteps,
+          messages,
+          code,
+          language
+        });
+        
+        if (result.error) {
+          setSaveStatus("error");
+          console.error("Auto-save failed:", result.error);
+        } else {
+          setSaveStatus("synced");
+          // Update our local tracking of the server timestamp
+          const { data } = result;
+          if (data?.[0]?.updated_at) {
+            setLastServerUpdate(data[0].updated_at);
+          }
+        }
+      } catch (err) {
+        setSaveStatus("error");
+        console.error("Auto-save exception:", err);
+      }
+    };
+
+    const timer = setTimeout(saveToCloud, 2000);
+    return () => clearTimeout(timer);
+  }, [project.id, currentStep, completedSteps, messages, code, language, isInitialLoading, authState, hasRemoteChange]);
+
+
 
   // Auto-send welcome message on first visit
   useEffect(() => {
@@ -304,6 +396,34 @@ export default function WorkspaceScreen({
               {currentStepData.title}
             </p>
           </div>
+          
+          {/* SYNC STATUS INDICATOR */}
+          <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[var(--bg-tertiary)] border border-[var(--border-primary)] ml-2 shadow-sm">
+            {saveStatus === "saving" && (
+              <>
+                <RefreshCw className="w-3 h-3 text-[var(--accent-blue)] animate-spin" />
+                <span className="text-[9px] font-medium text-[var(--text-muted)]">Saving...</span>
+              </>
+            )}
+            {saveStatus === "synced" && (
+              <>
+                <Cloud className="w-3 h-3 text-[var(--accent-green)]" />
+                <span className="text-[9px] font-medium text-[var(--accent-green)]">Cloud Saved</span>
+              </>
+            )}
+            {saveStatus === "error" && (
+              <>
+                <CloudOff className="w-3 h-3 text-red-400" />
+                <span className="text-[9px] font-medium text-red-400">Save Error</span>
+              </>
+            )}
+            {saveStatus === "local" && (
+              <>
+                <Database className="w-3 h-3 text-[var(--text-muted)]" />
+                <span className="text-[9px] font-medium text-[var(--text-muted)]">Local only</span>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -327,19 +447,13 @@ export default function WorkspaceScreen({
                 onClick={() => onModeChange("mentor")}
                 className="mode-toggle-label"
                 style={{
-                  color:
-                    tutorMode === "mentor"
-                      ? "white"
-                      : "var(--text-muted)",
+                  color: tutorMode === "mentor" ? "white" : "var(--text-muted)",
                 }}
               >
                 <GraduationCap
                   className="w-3.5 h-3.5 mr-1"
                   style={{
-                    color:
-                      tutorMode === "mentor"
-                        ? "white"
-                        : "var(--text-muted)",
+                    color: tutorMode === "mentor" ? "white" : "var(--text-muted)",
                   }}
                 />
                 Mentor
@@ -348,19 +462,13 @@ export default function WorkspaceScreen({
                 onClick={() => onModeChange("guide")}
                 className="mode-toggle-label"
                 style={{
-                  color:
-                    tutorMode === "guide"
-                      ? "white"
-                      : "var(--text-muted)",
+                  color: tutorMode === "guide" ? "white" : "var(--text-muted)",
                 }}
               >
                 <BookOpen
                   className="w-3.5 h-3.5 mr-1"
                   style={{
-                    color:
-                      tutorMode === "guide"
-                        ? "white"
-                        : "var(--text-muted)",
+                    color: tutorMode === "guide" ? "white" : "var(--text-muted)",
                   }}
                 />
                 Guide
@@ -379,25 +487,53 @@ export default function WorkspaceScreen({
         </div>
       </div>
 
+      {/* CLOUD UPDATE BANNER */}
+      <AnimatePresence>
+        {hasRemoteChange && (
+          <motion.div 
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="bg-[var(--accent-blue)]/5 border-b border-[var(--accent-blue)]/20 overflow-hidden"
+          >
+            <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cloud className="w-4 h-4 text-[var(--accent-blue)]" />
+                <p className="text-xs font-medium text-[var(--text-primary)]">Newer progress detected in the cloud from another session.</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button 
+                  onClick={handleCloudRefresh}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent-blue)] text-white text-[10px] font-bold hover:opacity-90 active:scale-95 transition-all shadow-sm"
+                >
+                  <RefreshCw className="w-3 h-3 text-white" />
+                  Sync Best Version
+                </button>
+                <button 
+                  onClick={() => setHasRemoteChange(false)}
+                  className="p-1 px-2 rounded-md hover:bg-[var(--bg-hover)] text-[10px] text-[var(--text-muted)] transition-colors font-medium"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* ====== MAIN CONTENT ====== */}
       <div className="flex-1 flex overflow-hidden">
-        {/* LEFT: Roadmap + Chat */}
-        <div className="flex flex-col border-r border-[var(--border-primary)]" style={{ width: "380px", minWidth: "320px" }}>
-          {/* Roadmap (collapsible) */}
-          <div
-            className={`border-b border-[var(--border-primary)] overflow-hidden transition-all ${
-              showRoadmap ? "max-h-[45%]" : "max-h-[42px]"
-            }`}
-          >
-            <RoadmapPanel
-              steps={project.roadmap}
-              currentStepIndex={currentStep}
-              completedSteps={completedSteps}
-              onStepClick={(idx) => setCurrentStep(idx)}
+        {/* LEFT: AI Mentor / Chat */}
+        <div 
+          className="flex flex-col border-r border-[var(--border-primary)] shadow-2xl z-20" 
+          style={{ width: "360px", minWidth: "360px" }}
+        >
+          <div className="px-4 py-2 border-b border-[var(--border-primary)] bg-[var(--bg-tertiary)]/50 flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">AI Mentor / Tutor</span>
+            <div 
+              className={`w-1.5 h-1.5 rounded-full ${isLoading ? "bg-amber-400 animate-pulse" : "bg-[var(--accent-green)]"}`} 
             />
           </div>
-
-          {/* Chat */}
           <div className="flex-1 overflow-hidden">
             <ChatPanel
               messages={messages}
@@ -409,8 +545,8 @@ export default function WorkspaceScreen({
           </div>
         </div>
 
-        {/* RIGHT: Code Editor */}
-        <div className="flex-1 overflow-hidden">
+        {/* CENTER: Code Editor Workspace */}
+        <div className="flex-1 overflow-hidden relative group">
           <CodeEditorPanel
             code={code}
             onCodeChange={setCode}
@@ -418,10 +554,29 @@ export default function WorkspaceScreen({
             onLanguageChange={setLanguage}
           />
         </div>
+
+        {/* RIGHT: Project Roadmap Side Bar */}
+        <div 
+          className="flex flex-col border-l border-[var(--border-primary)] bg-[var(--bg-secondary)]" 
+          style={{ width: "300px", minWidth: "300px" }}
+        >
+          <div className="px-4 py-2 border-b border-[var(--border-primary)] bg-[var(--bg-tertiary)]/50">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">Roadmap / Progress</span>
+          </div>
+          <div className="flex-1 overflow-y-auto custom-scrollbar">
+            <RoadmapPanel
+              steps={project.roadmap}
+              currentStepIndex={currentStep}
+              completedSteps={completedSteps}
+              onStepClick={(idx) => setCurrentStep(idx)}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
 }
+
 
 function getWelcomeMessage(
   project: Project,

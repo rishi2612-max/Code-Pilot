@@ -17,6 +17,8 @@ import {
   CircleAlert,
 } from "lucide-react";
 import { getUserApiKey, setUserApiKey, clearUserApiKey } from "@/lib/cache";
+import { saveUserGeminiKey, loadUserGeminiKey } from "@/lib/database";
+import { createClient } from "@/utils/supabase/client";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -31,21 +33,46 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [showGuide, setShowGuide] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      const existingKey = getUserApiKey();
-      if (existingKey) {
-        setApiKey(existingKey);
-        setHasExistingKey(true);
-      } else {
-        setApiKey("");
-        setHasExistingKey(false);
+    const loadKey = async () => {
+      if (isOpen) {
+        // 1. Try Local Storage first
+        let currentKey = getUserApiKey();
+        
+        // 2. Try Supabase if no local key or to sync
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const cloudKey = await loadUserGeminiKey();
+          if (cloudKey && cloudKey !== currentKey) {
+            currentKey = cloudKey;
+            setUserApiKey(cloudKey); // Update local cache
+          }
+        }
+
+        if (currentKey) {
+          setApiKey(currentKey);
+          setHasExistingKey(true);
+        } else {
+          setApiKey("");
+          setHasExistingKey(false);
+        }
+        setSaved(false);
       }
-      setSaved(false);
-    }
+    };
+    loadKey();
   }, [isOpen]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    // 1. Save locally
     setUserApiKey(apiKey);
+    
+    // 2. Save to Supabase
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await saveUserGeminiKey(apiKey);
+    }
+
     setSaved(true);
     setHasExistingKey(true);
     setTimeout(() => setSaved(false), 3000);
