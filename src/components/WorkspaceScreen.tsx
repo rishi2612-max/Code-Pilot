@@ -328,6 +328,8 @@ export default function WorkspaceScreen({
             projectTitle: project.title,
             currentStep: step.title,
             stepDescription: step.description,
+            currentStepIndex: currentStep,
+            totalSteps: project.roadmap.length,
             code,
             language,
             chatHistory: messages.slice(-10).map((m) => ({
@@ -335,6 +337,7 @@ export default function WorkspaceScreen({
               content: m.content,
             })),
           }),
+
         });
 
         // Handle rate limiting (429)
@@ -390,6 +393,17 @@ export default function WorkspaceScreen({
     },
     [currentStep, tutorMode, project, code, language, messages]
   );
+
+  // Handle automated Next Step request (Guide Mode)
+  const handleRequestNextStep = useCallback(() => {
+    if (!project || isLoading || currentStep >= project.roadmap.length) return;
+    
+    const nextStep = project.roadmap[currentStep];
+    const message = `I'm ready for the next step: **${nextStep.title}**. \n\nGoal: ${nextStep.description}\n\nPlease guide me through this step!`;
+    
+    handleSendMessage(message);
+  }, [project, currentStep, isLoading, handleSendMessage]);
+
 
   const handleMarkComplete = () => {
     const step = project.roadmap[currentStep];
@@ -590,20 +604,23 @@ export default function WorkspaceScreen({
               className={`w-1.5 h-1.5 rounded-full ${isLoading ? "bg-amber-400 animate-pulse" : "bg-[var(--accent-green)]"}`} 
             />
           </div>
-          <div className="flex-1 overflow-hidden">
+          <div className="flex-1 overflow-hidden h-full flex flex-col">
             <ChatPanel
               messages={messages}
               isLoading={isLoading}
               tutorMode={tutorMode}
               onSendMessage={handleSendMessage}
+              onRequestNextStep={handleRequestNextStep}
+              canRequestNextStep={currentStep < project.roadmap.length}
               currentStepTitle={currentStepData.title}
             />
           </div>
+
         </div>
 
         {/* CENTER: Code Editor Workspace */}
-        <div className="flex-1 flex flex-col overflow-hidden relative group">
-          <div className="flex-1 overflow-hidden relative">
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden relative group">
+          <div className="flex-1 overflow-hidden relative min-h-0">
             <CodeEditorPanel
               code={code}
               onCodeChange={setCode}
@@ -614,14 +631,14 @@ export default function WorkspaceScreen({
             />
           </div>
 
-          {/* TERMINAL PANEL (Collapsible) */}
+          {/* TERMINAL PANEL (Pinned to Bottom) */}
           <AnimatePresence>
             {showTerminal && (
               <motion.div
                 initial={{ height: 0 }}
-                animate={{ height: "200px" }}
+                animate={{ height: "240px" }}
                 exit={{ height: 0 }}
-                className="z-30"
+                className="z-30 shrink-0 border-t border-[var(--border-primary)] shadow-2xl bg-[var(--bg-secondary)]"
               >
                 <TerminalPanel 
                   ref={terminalRef} 
@@ -630,6 +647,7 @@ export default function WorkspaceScreen({
               </motion.div>
             )}
           </AnimatePresence>
+
 
           {/* Terminal Toggle Button (hidden when terminal open) */}
           {!showTerminal && (

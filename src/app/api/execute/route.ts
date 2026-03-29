@@ -10,7 +10,10 @@ const execPromise = promisify(exec);
 const PISTON_INSTANCES = [
   "https://emkc.org/api/v2/piston/execute",
   "https://piston.engineer/api/v2/execute",
+  "https://piston.pencillabs.dev/api/v2/execute",
+  "https://piston.shendidari.my.id/api/v2/execute",
 ];
+
 
 const LANGUAGE_MAP: Record<string, { name: string, version: string, ext: string }> = {
   python: { name: "python", version: "3.10.0", ext: "py" },
@@ -50,28 +53,41 @@ async function runLocal(code: string, language: string) {
 async function runCloud(code: string, language: string) {
   const pistonLang = LANGUAGE_MAP[language] || LANGUAGE_MAP.python;
   let lastError = null;
+  let hasResolvedAny = false;
 
   for (const url of PISTON_INSTANCES) {
     try {
       const response = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": "CodePilot-Tutor" },
+        headers: { 
+          "Content-Type": "application/json", 
+          "User-Agent": "CodePilot-Tutor/1.2" 
+        },
         body: JSON.stringify({
           language: pistonLang.name,
           version: pistonLang.version,
           files: [{ name: "main", content: code }],
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(6000),
       });
 
+      hasResolvedAny = true; // At least one server responded
+
       if (response.ok) return (await response.json()).run;
-      lastError = `Instance ${new URL(url).hostname} returned ${response.status}`;
+      lastError = `Server [${new URL(url).hostname}] error: ${response.status} ${response.statusText}`;
     } catch (e: any) {
       lastError = e.message;
     }
   }
-  throw new Error(lastError || "All cloud execution instances are unavailable.");
+
+  // Diagnostic for network blocks
+  if (!hasResolvedAny && lastError?.includes("fetch failed")) {
+    throw new Error("Network Blocked: Your internet provider or firewall is blocking the code execution servers. Please check your DNS or try a different network.");
+  }
+
+  throw new Error(lastError || "All code execution instances are currently unavailable.");
 }
+
 
 export async function POST(req: Request) {
   try {

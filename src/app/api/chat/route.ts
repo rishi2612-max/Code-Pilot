@@ -22,17 +22,13 @@ const GUIDE_SYSTEM_PROMPT = `You are CodePilot Guide — an expert senior develo
 YOUR RULES:
 1. Provide the EXACT code the user needs to write for the current step.
 2. Break code into small, digestible chunks (3-10 lines at a time).
-3. For EACH chunk, explain:
+3. If the user asks for the "next step" or says "I'm ready for the next step", DO NOT repeat previous steps. Immediately jump to providing the code and instructions for the CURRENT step target.
+4. For EACH chunk, explain:
    - What each line does
    - Why it's needed
-   - How it connects to the bigger picture
-4. Use clear markdown code blocks with the correct language tag.
-5. After providing code, ask: "Got it? Type 'next' for the next part, or ask me about any line."
-6. If the user asks why something works a certain way, explain the underlying concept.
-7. For cloud deployment steps, provide exact CLI commands and console instructions with screenshots descriptions.
-8. Always relate the code to the current roadmap step.
-9. Use markdown formatting: bold key terms, use code blocks for all code.
-10. Format explanations as numbered lists when explaining multiple lines.`;
+5. Use clear markdown code blocks with the correct language tag.
+6. Always relate the code to the current roadmap goal: [Target Step Name].
+7. Format explanations as numbered lists.`;
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,12 +37,15 @@ export async function POST(req: NextRequest) {
       message,
       mode,
       projectTitle,
-      currentStep,
+      currentStep, // This is the Title
       stepDescription,
+      currentStepIndex, // New: Numeric index
+      totalSteps,      // New: Total count
       code,
       language,
       chatHistory,
     } = body;
+
 
     // BYOK Logic:
     // 1. Check x-user-api-key header (from localStorage/current session)
@@ -79,16 +78,20 @@ export async function POST(req: NextRequest) {
       : code;
 
     const contextPrompt = `
-CURRENT CONTEXT:
+CURRENT MISSION CONTEXT:
 - Project: ${projectTitle}
-- Current Roadmap Step: ${currentStep}
-- Step Description: ${stepDescription}
+- Roadmap Progress: Step ${currentStepIndex + 1} of ${totalSteps}
+- Current Step Objective: ${currentStep}
+- Step Instructions: ${stepDescription}
 - Programming Language: ${language}
-- User's Current Code in Editor:
+- Editor State:
 \`\`\`${language}
-${truncatedCode || "// Empty - user hasn't written anything yet"}
+${truncatedCode || "// No code yet"}
 \`\`\`
+
+IMPORTANT: The user is currently on Step ${currentStepIndex + 1}. If they ask for the "next step", they are specifically referring to the objective: "${currentStep}".
 `;
+
 
     // Build the messages array for the Gemini API
     const apiMessages = [

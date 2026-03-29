@@ -25,6 +25,8 @@ interface ChatPanelProps {
   isLoading: boolean;
   tutorMode: TutorMode;
   onSendMessage: (message: string) => void;
+  onRequestNextStep?: () => void;
+  canRequestNextStep?: boolean;
   currentStepTitle: string;
 }
 
@@ -33,8 +35,11 @@ export default function ChatPanel({
   isLoading,
   tutorMode,
   onSendMessage,
+  onRequestNextStep,
+  canRequestNextStep = true,
   currentStepTitle,
 }: ChatPanelProps) {
+
   const [input, setInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -159,11 +164,33 @@ export default function ChatPanel({
       </div>
 
       {/* ====== INPUT ====== */}
-      <form
-        onSubmit={handleSubmit}
-        className="px-4 pb-4 pt-2 border-t border-[var(--border-primary)]"
-      >
-        <div className="flex items-end gap-2 glass-card-sm px-3 py-2">
+      <div className="px-4 pb-4 pt-2 border-t border-[var(--border-primary)] space-y-3">
+        {/* Next Step Action Button */}
+        {tutorMode === "guide" && (
+          <motion.button
+            initial={{ opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            onClick={onRequestNextStep}
+            disabled={isLoading || !canRequestNextStep}
+            className={`w-full py-2.5 rounded-xl flex items-center justify-center gap-2 border transition-all text-xs font-bold uppercase tracking-widest ${
+              !canRequestNextStep 
+                ? "bg-[var(--bg-tertiary)] border-[var(--border-primary)] text-[var(--text-muted)] cursor-not-allowed opacity-50"
+                : "bg-gradient-to-r from-[var(--accent-blue)]/10 to-[var(--accent-purple)]/10 border-[var(--accent-blue)]/30 text-[var(--accent-blue)] hover:border-[var(--accent-blue)]/60 hover:from-[var(--accent-blue)]/20 hover:to-[var(--accent-purple)]/20 shadow-sm"
+            }`}
+          >
+            {isLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 fill-current" />
+            )}
+            {!canRequestNextStep ? "Roadmap Complete!" : `Next: ${currentStepTitle}`}
+          </motion.button>
+        )}
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex items-end gap-2 glass-card-sm px-3 py-2"
+        >
           <textarea
             ref={textareaRef}
             value={input}
@@ -173,7 +200,7 @@ export default function ChatPanel({
             placeholder={
               tutorMode === "mentor"
                 ? "Ask for hints or share your approach..."
-                : "Ask for the next code snippet or clarification..."
+                : "Ask for clarification..."
             }
             className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none outline-none max-h-[120px]"
           />
@@ -184,8 +211,9 @@ export default function ChatPanel({
           >
             <Send className="w-4 h-4 text-white" />
           </button>
-        </div>
-      </form>
+        </form>
+      </div>
+
     </div>
   );
 }
