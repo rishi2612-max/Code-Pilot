@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useState } from "react";
 import LandingScreen from "@/components/LandingScreen";
 import WorkspaceScreen from "@/components/WorkspaceScreen";
