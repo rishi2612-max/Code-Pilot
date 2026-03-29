@@ -79,12 +79,40 @@ export default function WorkspaceScreen({
           const loaded = await (window as any).loadPyodide({
             indexURL: "https://cdn.jsdelivr.net/pyodide/v0.25.1/full/",
           });
+          
+          // Inject CodePilot Network Helpers
+          await loaded.runPythonAsync(`
+import pyodide
+from pyodide.http import pyfetch
+
+async def codepilot_download(url, filename):
+    \"\"\"Download a file via the CodePilot CORS Proxy\"\"\"
+    try:
+        # Use relative URL for the proxy
+        proxy_url = f"/api/proxy?url={url}"
+        response = await pyfetch(proxy_url)
+        if response.status == 200:
+            with open(filename, "wb") as f:
+                f.write(await response.bytes())
+            print(f"✅ Successfully downloaded {filename} via proxy.")
+        else:
+            print(f"❌ Failed to download {filename} (Status: {response.status})")
+    except Exception as e:
+        print(f"⚠️ Download Error: {str(e)}")
+
+# Make it globally available
+import __main__
+__main__.codepilot_download = codepilot_download
+          `);
+
           setPyodide(loaded);
         } catch (err) {
           console.error("Failed to load Pyodide:", err);
         } finally {
           setIsPyodideLoading(false);
         }
+
+
       }
     };
     initPyodide();

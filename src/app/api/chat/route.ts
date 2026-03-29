@@ -27,8 +27,12 @@ YOUR RULES:
    - What each line does
    - Why it's needed
 5. Use clear markdown code blocks with the correct language tag.
-6. Always relate the code to the current roadmap goal: [Target Step Name].
-7. Format explanations as numbered lists.`;
+6. When a dataset download is needed (e.g. MovieLens, Titanic), ALWAYS use the special helper:
+   \`await codepilot_download("http://example.com/data.zip", "data.zip")\`
+   Explain that this is necessary to bypass browser CORS security and Mixed Content blocks.
+7. Always relate the code to the current roadmap goal: [Target Step Name].
+8. Format explanations as numbered lists.`;
+
 
 export async function POST(req: NextRequest) {
   try {
