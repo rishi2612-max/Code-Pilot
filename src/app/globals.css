@@ -1,26 +1,294 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-primary: #0a0b0f;
+  --bg-secondary: #111318;
+  --bg-tertiary: #1a1c24;
+  --bg-card: #14161e;
+  --bg-hover: #1e2030;
+  --border-primary: #2a2d3a;
+  --border-accent: #3b3f52;
+  --text-primary: #e8eaf0;
+  --text-secondary: #9098b0;
+  --text-muted: #5a6178;
+  --accent-blue: #6366f1;
+  --accent-purple: #a855f7;
+  --accent-cyan: #22d3ee;
+  --accent-green: #34d399;
+  --accent-orange: #fb923c;
+  --accent-rose: #f472b6;
+  --glow-blue: rgba(99, 102, 241, 0.15);
+  --glow-purple: rgba(168, 85, 247, 0.15);
+  --glow-cyan: rgba(34, 211, 238, 0.1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg-primary);
+  --color-foreground: var(--text-primary);
+  --font-sans: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-accent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-accent);
+  border-radius: 3px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: "Inter", sans-serif;
+  overflow: hidden;
+}
+
+/* ======== GLASS CARD ======== */
+.glass-card {
+  background: linear-gradient(
+    135deg,
+    rgba(20, 22, 30, 0.8),
+    rgba(26, 28, 36, 0.6)
+  );
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-primary);
+  border-radius: 16px;
+}
+
+.glass-card-sm {
+  background: linear-gradient(
+    135deg,
+    rgba(20, 22, 30, 0.9),
+    rgba(26, 28, 36, 0.7)
+  );
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border-primary);
+  border-radius: 12px;
+}
+
+/* ======== GLOW EFFECTS ======== */
+.glow-border {
+  position: relative;
+}
+
+.glow-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: -1;
+}
+
+.glow-border:hover::before {
+  opacity: 1;
+}
+
+/* ======== ANIMATED GRADIENT TEXT ======== */
+.gradient-text {
+  background: linear-gradient(
+    135deg,
+    var(--accent-blue),
+    var(--accent-purple),
+    var(--accent-cyan)
+  );
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ======== PHASE BADGES ======== */
+.phase-setup {
+  background: rgba(34, 211, 238, 0.12);
+  color: var(--accent-cyan);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+}
+
+.phase-build {
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--accent-blue);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+}
+
+.phase-integrate {
+  background: rgba(168, 85, 247, 0.12);
+  color: var(--accent-purple);
+  border: 1px solid rgba(168, 85, 247, 0.25);
+}
+
+.phase-deploy {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--accent-green);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
+/* ======== PULSE ANIMATION ======== */
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px var(--accent-blue), 0 0 16px rgba(99, 102, 241, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 16px var(--accent-blue), 0 0 32px rgba(99, 102, 241, 0.4);
+  }
+}
+
+.pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+/* ======== ROADMAP LINE ======== */
+@keyframes roadmap-flow {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 40px;
+  }
+}
+
+.roadmap-line-active {
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--accent-blue) 0,
+    var(--accent-blue) 12px,
+    transparent 12px,
+    transparent 20px
+  );
+  background-size: 2px 40px;
+  animation: roadmap-flow 1.5s linear infinite;
+}
+
+/* ======== CHAT BUBBLES ======== */
+.chat-bubble-user {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(168, 85, 247, 0.1));
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 16px 16px 4px 16px;
+}
+
+.chat-bubble-ai {
+  background: rgba(26, 28, 36, 0.8);
+  border: 1px solid var(--border-primary);
+  border-radius: 16px 16px 16px 4px;
+}
+
+/* ======== TOGGLE SWITCH ======== */
+.mode-toggle {
+  position: relative;
+  width: 200px;
+  height: 38px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.mode-toggle-slider {
+  position: absolute;
+  top: 2px;
+  width: calc(50% - 2px);
+  height: calc(100% - 4px);
+  background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+  border-radius: 8px;
+  transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0;
+}
+
+.mode-toggle-label {
+  position: relative;
+  z-index: 1;
+  width: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.3s ease;
+}
+
+/* ======== MARKDOWN STYLES IN CHAT ======== */
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3 {
+  font-weight: 700;
+  margin-top: 0.75em;
+  margin-bottom: 0.35em;
+  color: var(--text-primary);
+}
+
+.chat-markdown h1 { font-size: 1.125rem; }
+.chat-markdown h2 { font-size: 1rem; }
+.chat-markdown h3 { font-size: 0.875rem; }
+
+.chat-markdown p {
+  margin-bottom: 0.5em;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.chat-markdown code {
+  font-family: "JetBrains Mono", monospace;
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.8em;
+  color: var(--accent-cyan);
+}
+
+.chat-markdown pre {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.chat-markdown pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-primary);
+}
+
+.chat-markdown ul,
+.chat-markdown ol {
+  padding-left: 1.25em;
+  margin-bottom: 0.5em;
+  color: var(--text-secondary);
+}
+
+.chat-markdown li {
+  margin-bottom: 0.25em;
+  line-height: 1.5;
+}
+
+.chat-markdown strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* ======== FANCY BG GRID ======== */
+.bg-grid {
+  background-image: linear-gradient(
+      rgba(99, 102, 241, 0.03) 1px,
+      transparent 1px
+    ),
+    linear-gradient(90deg, rgba(99, 102, 241, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
