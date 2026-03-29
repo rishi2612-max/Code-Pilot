@@ -17,10 +17,13 @@ export interface TerminalHandle {
 
 interface TerminalPanelProps {
   onClose?: () => void;
+  status?: "online" | "offline" | "loading" | "local";
 }
 
+
 const TerminalPanel = forwardRef<TerminalHandle, TerminalPanelProps>(
-  ({ onClose }, ref) => {
+  ({ onClose, status = "online" }, ref) => {
+
     const terminalRef = useRef<HTMLDivElement>(null);
     const xtermRef = useRef<Terminal | null>(null);
     const fitAddonRef = useRef<FitAddon | null>(null);
@@ -124,9 +127,25 @@ const TerminalPanel = forwardRef<TerminalHandle, TerminalPanelProps>(
       <div className="flex flex-col h-full bg-[#0c0c0c] border-t border-[var(--border-primary)] overflow-hidden shadow-2xl">
         {/* Terminal Header */}
         <div className="flex items-center justify-between px-4 py-1.5 border-b border-white/5 bg-[#1a1a1a]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">Terminal / Output</span>
+            {status === "offline" && (
+              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--accent-purple)]/10 border border-[var(--accent-purple)]/20 text-[var(--accent-purple)] text-[8px] font-bold uppercase tracking-wider animate-pulse">
+                Offline WASM
+              </span>
+            )}
+            {status === "online" && (
+              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--accent-blue)]/10 border border-[var(--accent-blue)]/20 text-[var(--accent-blue)] text-[8px] font-bold uppercase tracking-wider">
+                Cloud Engine
+              </span>
+            )}
+            {status === "loading" && (
+              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[8px] font-bold uppercase tracking-wider animate-pulse">
+                Loading Runtime...
+              </span>
+            )}
           </div>
+
           <div className="flex items-center gap-2">
             <button
               onClick={handleCopy}

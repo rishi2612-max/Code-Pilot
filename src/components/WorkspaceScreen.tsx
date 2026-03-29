@@ -63,7 +63,32 @@ export default function WorkspaceScreen({
   const [showTerminal, setShowTerminal] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const terminalRef = useRef<TerminalHandle>(null);
+  
+  // Offline WASM Runtime (Pyodide)
+  const [pyodide, setPyodide] = useState<any>(null);
+  const [isPyodideLoading, setIsPyodideLoading] = useState(false);
 
+
+
+  // 1. Load Pyodide for Offline Mode
+  useEffect(() => {
+    const initPyodide = async () => {
+      if (typeof window !== "undefined" && (window as any).loadPyodide && !pyodide && !isPyodideLoading) {
+        setIsPyodideLoading(true);
+        try {
+          const loaded = await (window as any).loadPyodide({
+            indexURL: "https://cdn.jsdelivr.net/pyodide/v0.25.1/full/",
+          });
+          setPyodide(loaded);
+        } catch (err) {
+          console.error("Failed to load Pyodide:", err);
+        } finally {
+          setIsPyodideLoading(false);
+        }
+      }
+    };
+    initPyodide();
+  }, [pyodide, isPyodideLoading]);
 
   // Load state on mount
 
@@ -218,13 +243,61 @@ export default function WorkspaceScreen({
     setIsExecuting(true);
     setShowTerminal(true);
 
-    // Initial output
     if (terminalRef.current) {
       terminalRef.current.clear();
-      terminalRef.current.writeln(`\x1b[1;32m> Executing ${language} code...\x1b[0m`);
+      terminalRef.current.writeln(`\x1b[1;32m> Initializing ${language} runtime...\x1b[0m`);
     }
 
+    // 1. OFFLINE PYTHON (Pyodide)
+    if (language === "python" && pyodide) {
+      try {
+        terminalRef.current?.writeln(`\x1b[1;34m[Mode: Offline WASM]\x1b[0m`);
+        
+        // Redirect stdout/stderr to terminal
+        pyodide.setStdout({
+          batched: (str: string) => terminalRef.current?.write(str + "\r\n"),
+        });
+        pyodide.setStderr({
+          batched: (str: string) => terminalRef.current?.write(`\x1b[1;31m${str}\x1b[0m\r\n`),
+        });
+
+        await pyodide.runPythonAsync(code);
+        terminalRef.current?.writeln(`\r\n\x1b[1;32mExecution finished successfully.\x1b[0m`);
+      } catch (err: any) {
+        terminalRef.current?.writeln(`\x1b[1;31mPython Error: ${err.message}\x1b[0m`);
+      } finally {
+        setIsExecuting(false);
+      }
+      return;
+    }
+
+    // 2. OFFLINE JAVASCRIPT
+    if (language === "javascript") {
+      try {
+        terminalRef.current?.writeln(`\x1b[1;34m[Mode: Local Browser]\x1b[0m`);
+        
+        // Mocking console.log to write to terminal
+        const originalLog = console.log;
+        console.log = (...args) => {
+          terminalRef.current?.write(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' ') + "\r\n");
+          originalLog(...args);
+        };
+
+        eval(code);
+        
+        console.log = originalLog; // Restore
+        terminalRef.current?.writeln(`\r\n\x1b[1;32mExecution finished.\x1b[0m`);
+      } catch (err: any) {
+        terminalRef.current?.writeln(`\x1b[1;31mJS Error: ${err.message}\x1b[0m`);
+      } finally {
+        setIsExecuting(false);
+      }
+      return;
+    }
+
+    // 3. CLOUD / LOCAL BACKEND FALLBACK (for TS, Bash, etc)
     try {
+      terminalRef.current?.writeln(`\x1b[1;34m[Mode: Backend Server]\x1b[0m`);
       const response = await fetch("/api/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -238,26 +311,20 @@ export default function WorkspaceScreen({
           terminalRef.current.writeln(`\x1b[1;31mError: ${data.error}\x1b[0m`);
         } else if (data.run) {
           const { stdout, stderr, output, code: exitCode } = data.run;
-          
           if (stdout) terminalRef.current.write(stdout);
           if (stderr) terminalRef.current.write(`\x1b[31m${stderr}\x1b[0m`);
-          
-          if (!stdout && !stderr && output) {
-            terminalRef.current.write(output);
-          }
-
+          if (!stdout && !stderr && output) terminalRef.current.write(output);
           terminalRef.current.writeln(`\r\n\x1b[1;30m--------------------------------\x1b[0m`);
-          terminalRef.current.writeln(`\x1b[1;34mProcess finished with exit code ${exitCode}\x1b[0m`);
+          terminalRef.current.writeln(`\x1b[1;34mProcess finished with code ${exitCode}\x1b[0m`);
         }
       }
     } catch (err: any) {
-      if (terminalRef.current) {
-        terminalRef.current.writeln(`\x1b[1;31mExecution failed: ${err.message}\x1b[0m`);
-      }
+      terminalRef.current?.writeln(`\x1b[1;31mExecution failed: ${err.message}\x1b[0m`);
     } finally {
       setIsExecuting(false);
     }
   };
+
 
 
 
@@ -394,15 +461,16 @@ export default function WorkspaceScreen({
     [currentStep, tutorMode, project, code, language, messages]
   );
 
-  // Handle automated Next Step request (Guide Mode)
-  const handleRequestNextStep = useCallback(() => {
+  // Handle automated Next Part request (Guide Mode)
+  const handleRequestNextPart = useCallback(() => {
     if (!project || isLoading || currentStep >= project.roadmap.length) return;
     
-    const nextStep = project.roadmap[currentStep];
-    const message = `I'm ready for the next step: **${nextStep.title}**. \n\nGoal: ${nextStep.description}\n\nPlease guide me through this step!`;
+    const step = project.roadmap[currentStep];
+    const message = `I'm ready for the **next part** of our current step: **${step.title}**. \n\nPlease provide the next code part, explanation, or tell me what to do next in this phase!`;
     
     handleSendMessage(message);
   }, [project, currentStep, isLoading, handleSendMessage]);
+
 
 
   const handleMarkComplete = () => {
@@ -610,10 +678,11 @@ export default function WorkspaceScreen({
               isLoading={isLoading}
               tutorMode={tutorMode}
               onSendMessage={handleSendMessage}
-              onRequestNextStep={handleRequestNextStep}
+              onRequestNextStep={handleRequestNextPart}
               canRequestNextStep={currentStep < project.roadmap.length}
               currentStepTitle={currentStepData.title}
             />
+
           </div>
 
         </div>
@@ -643,10 +712,16 @@ export default function WorkspaceScreen({
                 <TerminalPanel 
                   ref={terminalRef} 
                   onClose={() => setShowTerminal(false)} 
+                  status={
+                    isPyodideLoading ? "loading" :
+                    (language === "python" && pyodide) || language === "javascript" ? "offline" : 
+                    "online"
+                  }
                 />
               </motion.div>
             )}
           </AnimatePresence>
+
 
 
           {/* Terminal Toggle Button (hidden when terminal open) */}

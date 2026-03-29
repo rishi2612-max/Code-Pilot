@@ -165,7 +165,7 @@ export default function ChatPanel({
 
       {/* ====== INPUT ====== */}
       <div className="px-4 pb-4 pt-2 border-t border-[var(--border-primary)] space-y-3">
-        {/* Next Step Action Button */}
+        {/* Next Part Action Button (Guide Mode) */}
         {tutorMode === "guide" && (
           <motion.button
             initial={{ opacity: 0, y: 5 }}
@@ -183,9 +183,10 @@ export default function ChatPanel({
             ) : (
               <Sparkles className="w-3.5 h-3.5 fill-current" />
             )}
-            {!canRequestNextStep ? "Roadmap Complete!" : `Next: ${currentStepTitle}`}
+            {!canRequestNextStep ? "Roadmap Complete!" : `Show Next Part`}
           </motion.button>
         )}
+
 
         <form
           onSubmit={handleSubmit}
