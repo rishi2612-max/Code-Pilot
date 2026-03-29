@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   CloudOff,
   RefreshCw,
   Database,
+  Terminal as TerminalIcon,
 } from "lucide-react";
 import { Project } from "@/data/projects";
 import { TutorMode } from "@/app/page";
@@ -20,6 +21,7 @@ import ChatPanel, { ChatMessage } from "@/components/ChatPanel";
 import CodeEditorPanel from "@/components/CodeEditorPanel";
 import RateLimitModal from "@/components/RateLimitModal";
 import SettingsModal from "@/components/SettingsModal";
+import TerminalPanel, { TerminalHandle } from "@/components/TerminalPanel";
 import {
   getCachedResponse,
   setCachedResponse,
@@ -58,8 +60,13 @@ export default function WorkspaceScreen({
   // Modal states
   const [showRateLimitModal, setShowRateLimitModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showTerminal, setShowTerminal] = useState(false);
+  const [isExecuting, setIsExecuting] = useState(false);
+  const terminalRef = useRef<TerminalHandle>(null);
+
 
   // Load state on mount
+
   useEffect(() => {
     const loadInitialState = async () => {
       setIsInitialLoading(true);
@@ -202,6 +209,55 @@ export default function WorkspaceScreen({
     const timer = setTimeout(saveToCloud, 2000);
     return () => clearTimeout(timer);
   }, [project.id, currentStep, completedSteps, messages, code, language, isInitialLoading, authState, hasRemoteChange]);
+
+
+  // ====== CODE EXECUTION ======
+  const handleRunCode = async () => {
+    if (isExecuting) return;
+    
+    setIsExecuting(true);
+    setShowTerminal(true);
+
+    // Initial output
+    if (terminalRef.current) {
+      terminalRef.current.clear();
+      terminalRef.current.writeln(`\x1b[1;32m> Executing ${language} code...\x1b[0m`);
+    }
+
+    try {
+      const response = await fetch("/api/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, language }),
+      });
+
+      const data = await response.json();
+
+      if (terminalRef.current) {
+        if (data.error) {
+          terminalRef.current.writeln(`\x1b[1;31mError: ${data.error}\x1b[0m`);
+        } else if (data.run) {
+          const { stdout, stderr, output, code: exitCode } = data.run;
+          
+          if (stdout) terminalRef.current.write(stdout);
+          if (stderr) terminalRef.current.write(`\x1b[31m${stderr}\x1b[0m`);
+          
+          if (!stdout && !stderr && output) {
+            terminalRef.current.write(output);
+          }
+
+          terminalRef.current.writeln(`\r\n\x1b[1;30m--------------------------------\x1b[0m`);
+          terminalRef.current.writeln(`\x1b[1;34mProcess finished with exit code ${exitCode}\x1b[0m`);
+        }
+      }
+    } catch (err: any) {
+      if (terminalRef.current) {
+        terminalRef.current.writeln(`\x1b[1;31mExecution failed: ${err.message}\x1b[0m`);
+      }
+    } finally {
+      setIsExecuting(false);
+    }
+  };
 
 
 
@@ -546,14 +602,48 @@ export default function WorkspaceScreen({
         </div>
 
         {/* CENTER: Code Editor Workspace */}
-        <div className="flex-1 overflow-hidden relative group">
-          <CodeEditorPanel
-            code={code}
-            onCodeChange={setCode}
-            language={language}
-            onLanguageChange={setLanguage}
-          />
+        <div className="flex-1 flex flex-col overflow-hidden relative group">
+          <div className="flex-1 overflow-hidden relative">
+            <CodeEditorPanel
+              code={code}
+              onCodeChange={setCode}
+              language={language}
+              onLanguageChange={setLanguage}
+              onRun={handleRunCode}
+              isExecuting={isExecuting}
+            />
+          </div>
+
+          {/* TERMINAL PANEL (Collapsible) */}
+          <AnimatePresence>
+            {showTerminal && (
+              <motion.div
+                initial={{ height: 0 }}
+                animate={{ height: "200px" }}
+                exit={{ height: 0 }}
+                className="z-30"
+              >
+                <TerminalPanel 
+                  ref={terminalRef} 
+                  onClose={() => setShowTerminal(false)} 
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Terminal Toggle Button (hidden when terminal open) */}
+          {!showTerminal && (
+            <button
+              onClick={() => setShowTerminal(true)}
+              className="absolute bottom-4 right-4 p-2.5 rounded-full bg-[var(--bg-secondary)] border border-[var(--border-primary)] shadow-xl text-[var(--accent-blue)] hover:scale-110 transition-all z-40 group"
+              title="Open Terminal"
+            >
+              <TerminalIcon className="w-5 h-5" />
+              <span className="absolute right-full mr-2 px-2 py-1 rounded bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[10px] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">Open Terminal</span>
+            </button>
+          )}
         </div>
+
 
         {/* RIGHT: Project Roadmap Side Bar */}
         <div 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
-import { FileCode2, ChevronDown, Copy, Check } from "lucide-react";
+import { FileCode2, ChevronDown, Copy, Check, Play } from "lucide-react";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -24,6 +24,7 @@ const LANGUAGES = [
   { id: "yaml", label: "YAML" },
   { id: "bash", label: "Bash" },
   { id: "javascript", label: "JavaScript" },
+  { id: "typescript", label: "TypeScript" },
 ];
 
 interface CodeEditorPanelProps {
@@ -31,6 +32,8 @@ interface CodeEditorPanelProps {
   onCodeChange: (value: string) => void;
   language: string;
   onLanguageChange: (lang: string) => void;
+  onRun?: () => void;
+  isExecuting?: boolean;
 }
 
 export default function CodeEditorPanel({
@@ -38,9 +41,12 @@ export default function CodeEditorPanel({
   onCodeChange,
   language,
   onLanguageChange,
+  onRun,
+  isExecuting = false,
 }: CodeEditorPanelProps) {
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [copied, setCopied] = useState(false);
+
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(code);
@@ -51,7 +57,7 @@ export default function CodeEditorPanel({
   return (
     <div className="flex flex-col h-full">
       {/* ====== TOOLBAR ====== */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--border-primary)] bg-[var(--bg-secondary)]">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--border-primary)] bg-[var(--bg-secondary)] shadow-sm">
         <div className="flex items-center gap-2">
           <FileCode2 className="w-4 h-4 text-[var(--accent-cyan)]" />
           <span className="text-xs font-semibold text-[var(--text-secondary)]">
@@ -59,7 +65,29 @@ export default function CodeEditorPanel({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          {/* Run Button */}
+          {onRun && (
+            <button
+              onClick={onRun}
+              disabled={isExecuting}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-md transition-all font-bold text-[10px] uppercase tracking-wider ${
+                isExecuting 
+                ? "bg-[var(--bg-tertiary)] text-[var(--text-muted)] cursor-not-allowed" 
+                : "bg-[var(--accent-blue)]/10 text-[var(--accent-blue)] border border-[var(--accent-blue)]/20 hover:bg-[var(--accent-blue)] hover:text-white"
+              }`}
+            >
+              {isExecuting ? (
+                <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <Play className="w-3 h-3 fill-current" />
+              )}
+              {isExecuting ? "Executing..." : "Run Code"}
+            </button>
+          )}
+
+          <div className="w-px h-4 bg-[var(--border-primary)] mx-1" />
+
           {/* Language picker */}
           <div className="relative">
             <button
@@ -119,6 +147,12 @@ export default function CodeEditorPanel({
           value={code}
           onChange={(value) => onCodeChange(value || "")}
           theme="vs-dark"
+          onMount={(editor, monaco) => {
+            // Add Cmd/Ctrl + Enter shortcut
+            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+              if (onRun && !isExecuting) onRun();
+            });
+          }}
           options={{
             fontSize: 14,
             fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
@@ -135,9 +169,14 @@ export default function CodeEditorPanel({
             smoothScrolling: true,
             tabSize: 4,
             suggestOnTriggerCharacters: true,
+            scrollbar: {
+              verticalScrollbarSize: 10,
+              horizontalScrollbarSize: 10,
+            }
           }}
         />
       </div>
     </div>
   );
 }
+
