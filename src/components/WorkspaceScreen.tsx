@@ -253,6 +253,10 @@ export default function WorkspaceScreen({
       try {
         terminalRef.current?.writeln(`\x1b[1;34m[Mode: Offline WASM]\x1b[0m`);
         
+        // Auto-load packages from imports (e.g., pandas, numpy)
+        terminalRef.current?.writeln(`\x1b[1;30mChecking for required packages...\x1b[0m`);
+        await pyodide.loadPackagesFromImports(code);
+        
         // Redirect stdout/stderr to terminal
         pyodide.setStdout({
           batched: (str: string) => terminalRef.current?.write(str + "\r\n"),
@@ -270,6 +274,7 @@ export default function WorkspaceScreen({
       }
       return;
     }
+
 
     // 2. OFFLINE JAVASCRIPT
     if (language === "javascript") {
